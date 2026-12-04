@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Опрос: дизайн светильников</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      color: #172033;
+      background: #f4f6fa;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+
+    main {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    h1, h2 { line-height: 1.2; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    fieldset {
+      min-width: 0;
+      margin: 0 0 16px;
+      padding: 14px;
+      border: 1px solid #d6deea;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .grid fieldset { margin: 0; }
+    legend { padding: 0 6px; font-weight: 700; }
+    figure { margin: 0; }
+    figcaption { margin-top: 6px; text-align: center; }
+
+    img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: contain;
+      border-radius: 8px;
+      background: #f5f6f8;
+    }
+
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .single-photo { max-width: 380px; }
+
+    .choices, .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .choices label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 40px;
+      padding: 6px 8px;
+      border: 1px solid #d6deea;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .choices label:has(input:checked) {
+      border-color: #234fc2;
+      background: #edf2ff;
+    }
+
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 88px;
+      margin-top: 6px;
+      padding: 10px;
+      border: 1px solid #aeb9cb;
+      border-radius: 8px;
+      font: inherit;
+      resize: vertical;
+    }
+
+    button {
+      padding: 10px 16px;
+      border: 1px solid #234fc2;
+      border-radius: 8px;
+      background: #234fc2;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button.secondary { background: #fff; color: #234fc2; }
+    .hint { color: #4d5a70; }
+    .error { color: #a61b1b; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Какой дизайн светильника вам нравится?</h1>
+
+  <section id="step1">
+    <h2 tabindex="-1">Шаг 1 из 2. Оцените все 10 светильников</h2>
+    <p>Оценивайте только внешний вид. Не учитывайте цену, бренд и характеристики.</p>
+    <p class="hint">
+      1 — совсем не нравится · 2 — скорее не нравится · 3 — нейтрально ·
+      4 — скорее нравится · 5 — очень нравится
+    </p>
+
+    <p id="photo-error" class="error" role="alert" hidden>
+      Не все фотографии загрузились. Обновите страницу. Если это не помогло,
+      сообщите организатору опроса.
+    </p>
+
+    <form id="rating-form">
+      <div id="rating-cards" class="grid"></div>
+      <button id="next" type="submit">Далее</button>
+    </form>
+  </section>
+
+  <section id="step2" hidden>
+    <h2 tabindex="-1">Шаг 2 из 2. Сравните отобранные светильники</h2>
+    <p id="comparison-intro"></p>
+
+    <form id="comparison-form">
+      <div id="comparison-cards"></div>
+      <div class="actions">
+        <button id="back" class="secondary" type="button">Назад к оценкам</button>
+        <button type="submit">Завершить опрос</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="done" hidden>
+    <h2 tabindex="-1">Спасибо за участие!</h2>
+    <p id="result-summary"></p>
+    <p id="send-status" class="hint" role="status"></p>
+    <button id="download" type="button">Скачать ответы (JSON)</button>
+  </section>
+</main>
+
+<script>
+  // Здесь можно изменить имена моделей и пути к фотографиям.
+  // У каждой модели должен быть уникальный id.
+  const PRODUCTS = [
+    { id: "A", name: "Вариант A", image: "images/light-a.jpg" },
+    { id: "B", name: "Вариант B", image: "images/light-b.jpg" },
+    { id: "C", name: "Вариант C", image: "images/light-c.jpg" },
+    { id: "D", name: "Вариант D", image: "images/light-d.jpg" },
+    { id: "E", name: "Вариант E", image: "images/light-e.jpg" },
+    { id: "F", name: "Вариант F", image: "images/light-f.jpg" },
+    { id: "G", name: "Вариант G", image: "images/light-g.jpg" },
+    { id: "H", name: "Вариант H", image: "images/light-h.jpg" },
+    { id: "I", name: "Вариант I", image: "images/light-i.jpg" },
+    { id: "J", name: "Вариант J", image: "images/light-j.jpg" }
+  ];
+
+  // Адрес Google Apps Script (берётся из инструкции, шаг 6). Пока пусто —
+  // ответы можно только скачать.
+  const ENDPOINT = "";
+
+  const RESPONDENT_ID = (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : "r" + Date.now() + Math.random().toString(16).slice(2);
+
+  async function sendResult() {
+    const status = document.getElementById("send-status");
+    const download = document.getElementById("download");
+
+    if (!ENDPOINT) {
+      status.textContent = "Скачайте файл с ответами и передайте его организатору опроса.";
+      return;
+    }
+
+    status.textContent = "Отправляем ответы…";
+    try {
+      await fetch(ENDPOINT, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(result)
+      });
+      status.textContent = "Ответы отправлены. Спасибо!";
+      download.hidden = true;
+    } catch (error) {
+      status.textContent =
+        "Не удалось отправить ответы. Скачайте файл и передайте его организатору.";
+    }
+  }
+
+  const $ = id => document.getElementById(id);
+
+  function el(tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function shuffle(items) {
+    const copy = [...items];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function median(values) {
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+      ? sorted[middle]
+      : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+
+  function showStep(id) {
+    for (const section of ["step1", "step2", "done"]) {
+      $(section).hidden = section !== id;
+    }
+    $(id).querySelector("h2").focus();
+    window.scrollTo(0, 0);
+  }
+
+  function picture(product, { caption = true, onError } = {}) {
+    const figure = el("figure");
+    const img = el("img");
+    img.alt = `Внешний вид светильника: ${product.name}`;
+
+    img.addEventListener("error", () => {
+      const message = el("p", `Фото не загрузилось: ${product.name}`);
+      message.className = "error";
+      img.replaceWith(message);
+      if (onError) onError();
+    });
+
+    img.src = product.image;
+    figure.append(img);
+    if (caption) figure.append(el("figcaption", product.name));
+    return figure;
+  }
+
+  function card(title) {
+    const fieldset = el("fieldset");
+    fieldset.append(el("legend", title));
+    return fieldset;
+  }
+
+  function choices(group, options, accessibleName) {
+    const row = el("div");
+    row.className = "choices";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", accessibleName);
+
+    for (const [value, text] of options) {
+      const label = el("label");
+      const input = el("input");
+      input.type = "radio";
+      input.name = group;
+      input.value = value;
+      input.required = true;
+      label.append(input, document.createTextNode(text));
+      row.append(label);
+    }
+
+    return row;
+  }
+
+  function reasonField(name, question) {
+    const label = el("label", question);
+    const field = el("textarea");
+    field.name = name;
+    field.required = true;
+    field.maxLength = 1000;
+    field.placeholder = "Назовите конкретную деталь, повлиявшую на выбор.";
+    field.addEventListener("input", () => field.setCustomValidity(""));
+    label.append(field);
+    return label;
+  }
+
+  const displayOrder = shuffle(PRODUCTS);
+  const scoreOptions = [1, 2, 3, 4, 5].map(n => [String(n), String(n)]);
+
+  let photoError = false;
+  let ratings = [];
+  let threshold = null;
+  let finalists = [];
+  let pairs = [];
+  let previousScores = null;
+  let result = null;
+
+  for (const product of displayOrder) {
+    const box = card(product.name);
+    box.append(
+      picture(product, {
+        caption: false,
+        onError() {
+          photoError = true;
+          $("photo-error").hidden = false;
+          $("next").disabled = true;
+        }
+      }),
+      choices(`rating-${product.id}`, scoreOptions, `Оценка: ${product.name}`)
+    );
+    $("rating-cards").append(box);
+  }
+
+  $("rating-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (photoError) return;
+
+    const data = new FormData(event.currentTarget);
+    ratings = displayOrder.map(product => ({
+      id: product.id,
+      name: product.name,
+      score: Number(data.get(`rating-${product.id}`))
+    }));
+
+    const scores = JSON.stringify(ratings.map(item => item.score));
+
+    // Если оценки не изменились, сохраняем уже заполненные сравнения.
+    if (scores !== previousScores) {
+      threshold = median(ratings.map(item => item.score));
+      const passedIds = new Set(
+        ratings.filter(item => item.score > threshold).map(item => item.id)
+      );
+      finalists = displayOrder.filter(product => passedIds.has(product.id));
+      renderComparisons();
+      previousScores = scores;
+    }
+
+    showStep("step2");
+  });
+
+  function renderComparisons() {
+    const container = $("comparison-cards");
+    const intro = $("comparison-intro");
+    container.replaceChildren();
+    pairs = [];
+
+    if (finalists.length === 0) {
+      intro.textContent =
+        "Ни один вариант не получил оценку выше медианы. " +
+        "Сравнивать варианты не нужно — можно завершить опрос.";
+      return;
+    }
+
+    if (finalists.length === 1) {
+      intro.textContent =
+        "Выше медианы оказался один вариант. Расскажите, чем он вам понравился.";
+      const product = finalists[0];
+      const box = card(product.name);
+      const photo = picture(product, { caption: false });
+      photo.className = "single-photo";
+      box.append(
+        photo,
+        reasonField("single-reason", "Что именно вам понравилось в этом дизайне?")
+      );
+      container.append(box);
+      return;
+    }
+
+    for (let i = 0; i < finalists.length; i++) {
+      for (let j = i + 1; j < finalists.length; j++) {
+        pairs.push(shuffle([finalists[i], finalists[j]]));
+      }
+    }
+
+    pairs = shuffle(pairs);
+    intro.textContent =
+      "В каждой паре выберите светильник, который вам больше нравится внешне, " +
+      "и объясните почему.";
+
+    pairs.forEach(([left, right], index) => {
+      const box = card(`Пара ${index + 1} из ${pairs.length}`);
+      const images = el("div");
+      images.className = "pair";
+      images.append(picture(left), picture(right));
+
+      box.append(
+        images,
+        choices(
+          `winner-${index}`,
+          [[left.id, left.name], [right.id, right.name]],
+          "Какой дизайн вам больше нравится?"
+        ),
+        reasonField(`reason-${index}`, "Почему вы выбрали этот вариант?")
+      );
+      container.append(box);
+    });
+  }
+
+  $("back").addEventListener("click", () => showStep("step1"));
+
+  $("comparison-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+
+    for (const field of form.querySelectorAll("textarea")) {
+      if (!field.value.trim()) {
+        field.setCustomValidity("Пожалуйста, напишите причину выбора.");
+        field.reportValidity();
+        return;
+      }
+    }
+
+    const data = new FormData(form);
+    result = {
+      respondentId: RESPONDENT_ID,
+      completedAt: new Date().toISOString(),
+      ratings,
+      median: threshold,
+      finalistIds: finalists.map(product => product.id),
+      comparisons: pairs.map(([left, right], index) => ({
+        shownIds: [left.id, right.id],
+        preferredId: data.get(`winner-${index}`),
+        reason: data.get(`reason-${index}`).trim()
+      })),
+      singleFinalistReason: finalists.length === 1
+        ? data.get("single-reason").trim()
+        : null
+    };
+
+    $("result-summary").textContent =
+      `Оценено светильников: ${ratings.length}. ` +
+      `Прошло в финал: ${finalists.length}. Сравнено пар: ${pairs.length}.`;
+
+    showStep("done");
+    sendResult();
+  });
+
+  $("download").addEventListener("click", () => {
+    if (!result) return;
+
+    const file = new Blob([JSON.stringify(result, null, 2)], {
+      type: "application/json;charset=utf-8"
+    });
+    const url = URL.createObjectURL(file);
+    const link = el("a");
+    link.href = url;
+    link.download = `lighting-survey-${result.completedAt.replace(/[:.]/g, "-")}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+</script>
+</body>
+</html>
